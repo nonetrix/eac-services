@@ -46,7 +46,7 @@ CachyOS-signed EAC kernel, that is a separate problem
 | `easyanticheat_eos.socket` | `ListenSequentialPacket=@easyanticheat_eos`; the game connects, systemd starts the service |
 | `easyanticheat_eos.service` | `Type=notify`, `EAC_MODE_SERVICE=1`, stops when the game exits |
 | `/usr/local/bin/easyanticheat_eos` | symlink, the path EAC checks |
-| `/var/lib/easyanticheat_eos/authorizedusers/<uid>` | one empty marker file per authorized user |
+| `/var/lib/easyanticheat_eos/authorizedusers/<uid>` | one empty marker per authorized user, written at boot by `easyanticheat-eos-authorize` |
 
 `programs.nix-ld.enable` is turned on (EAC re-runs its helper and would otherwise
 die with exit 127), and the one unfree package is allowed by predicate instead
@@ -172,8 +172,11 @@ Checked while building this flake:
   and built the file, and a wrong hash was refused as a fixed-output mismatch.
 - Module evaluation in capture mode produced the path unit for
   `/tmp/EasyAntiCheat_EOS_Setup.*`, the oneshot capture unit, an `ExecStart` under
-  `/var/lib/easyanticheat_eos`, and the tmpfiles entries with one marker per
-  normal user. Package mode produced a store `ExecStart` and no capture units.
+  `/var/lib/easyanticheat_eos`, and an authorize oneshot ordered before the
+  service. Package mode produced a store `ExecStart` and no capture units.
+- The authorize script was run against real users: it wrote the marker for an
+  existing uid and refused one that does not exist. Uids are resolved at boot
+  because users declared without an explicit uid get one only then.
 - The capture script was run against a fake `/tmp/EasyAntiCheat_EOS_Setup.*`
   directory: it copied a valid ELF to the data directory and refused a non-ELF.
 
