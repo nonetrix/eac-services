@@ -17,7 +17,7 @@ the same service the way Epic's installer would, declaratively.
 **Scope:** the service, its socket, and the files EAC looks for. Nothing about
 the kernel, the bootloader or Secure Boot is here — if your game needs the
 CachyOS-signed EAC kernel, that is a separate problem
-([nix-cachyos-kernel-eac](https://github.com/xddxdd/nix-cachyos-kernel)).
+([nix-cachyos-kernel](https://github.com/xddxdd/nix-cachyos-kernel)).
 
 ## Use it
 
