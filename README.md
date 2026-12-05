@@ -202,6 +202,16 @@ the capture winning the race against a live game, and a game reaching the lobby
 are all untested. The polkit prompt on first launch is documented from the
 reference project, not observed here.
 
+## License
+
+The code here — flake, module, derivation, scripts — is MIT, see [LICENSE](LICENSE).
+That license covers the code only.
+
+Epic's `EasyAntiCheat_EOS_Setup` is explicitly not covered: it is proprietary
+software owned by Epic Games, licensed to you under their terms. None of it is
+in this repository; the derivation reports it as `unfree`, and the file is
+captured on your machine or fetched from a source you pin.
+
 ## Notes
 
 - The binary is Epic's, licensed as such. This repository contains no Epic code;
