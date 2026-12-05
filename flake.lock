@@ -1,17 +1,5 @@
 {
   "nodes": {
-    "eac-src": {
-      "flake": false,
-      "locked": {
-        "path": "./vendor/eac",
-        "type": "path"
-      },
-      "original": {
-        "path": "./vendor/eac",
-        "type": "path"
-      },
-      "parent": []
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796087880,
@@ -30,7 +18,6 @@
     },
     "root": {
       "inputs": {
-        "eac-src": "eac-src",
         "nixpkgs": "nixpkgs"
       }
     }

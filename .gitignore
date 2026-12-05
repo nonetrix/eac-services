@@ -1,7 +1,6 @@
-# Epic's helper is never redistributed: keep your own copy out of the repo.
-/vendor/eac/*
-!/vendor/eac/.gitkeep
-!/vendor/eac/README.md
+# Epic's binary is never committed: it is downloaded from Epic's own endpoint at
+# build time, pinned by hash in version.json.
+/vendor/
 
 /result
 /result-*

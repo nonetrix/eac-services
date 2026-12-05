@@ -5,19 +5,7 @@
   ...
 }: let
   cfg = config.services.easyanticheat-eos;
-
-  # A pinned build if you have one; otherwise the helper Epic's own launcher
-  # extracts, captured at runtime.
-  binary =
-    if cfg.package != null
-    then "${cfg.package}/bin/easyanticheat_eos"
-    else "${toString cfg.dataDir}/easyanticheat_eos";
-
-  capture = pkgs.writeShellApplication {
-    name = "easyanticheat-eos-capture";
-    runtimeInputs = [pkgs.coreutils pkgs.systemd];
-    text = lib.replaceStrings ["@dataDir@"] [(toString cfg.dataDir)] (builtins.readFile ../pkgs/capture.sh);
-  };
+  binary = "${cfg.package}/bin/easyanticheat_eos";
 
   # Uids are resolved here rather than at eval time: users declared without an
   # explicit uid (as den and most NixOS configs do) have none until the system
@@ -26,39 +14,32 @@
     name = "easyanticheat-eos-authorize";
     runtimeInputs = [pkgs.coreutils];
     text = ''
-      install -d -m 0755 ${lib.escapeShellArg "${toString cfg.dataDir}/authorizedusers"}
+      install -d -m 0755 ${lib.escapeShellArg "${toString dataDir}/authorizedusers"}
     ''
     + lib.concatMapStringsSep "\n" (user: ''
       if uid=$(id -u ${lib.escapeShellArg user} 2>/dev/null); then
-        : > ${lib.escapeShellArg "${toString cfg.dataDir}/authorizedusers"}/"$uid"
-        chmod 0644 ${lib.escapeShellArg "${toString cfg.dataDir}/authorizedusers"}/"$uid"
+        : > ${lib.escapeShellArg "${toString dataDir}/authorizedusers"}/"$uid"
+        chmod 0644 ${lib.escapeShellArg "${toString dataDir}/authorizedusers"}/"$uid"
         echo "authorized ${user} ($uid)"
       else
         echo "no such user: ${user}" >&2
       fi
     '') cfg.authorizedUsers;
   };
+
+  # Epic's binary hardcodes this path: it looks for one marker file per
+  # authorized uid before it lets a client use the service.
+  dataDir = "/var/lib/easyanticheat_eos";
 in {
   options.services.easyanticheat-eos = {
     enable = lib.mkEnableOption "the Easy Anti-Cheat (Epic Online Services) systemd service";
 
     package = lib.mkOption {
-      type = lib.types.nullOr lib.types.package;
-      default = null;
+      type = lib.types.package;
       description = ''
-        A pinned build to run instead of the captured helper. Leave it null —
-        the default — and Epic's own launcher supplies the binary the first time
-        a protected game launches; nothing has to be downloaded or copied by
-        hand.
-      '';
-    };
-
-    dataDir = lib.mkOption {
-      type = lib.types.path;
-      default = "/var/lib/easyanticheat_eos";
-      description = ''
-        Where the captured helper and the authorized-user markers live. This is
-        the directory Epic's installer uses, so leave it alone unless it clashes.
+        The Easy Anti-Cheat service binary. The flake's
+        `nixosModules.default` sets this to its own pinned download, so enabling
+        the module is normally enough.
       '';
     };
 
@@ -68,8 +49,8 @@ in {
       defaultText = lib.literalExpression "all normal users";
       description = ''
         Users allowed to launch protected games. EAC looks for one empty marker
-        file per UID in <dataDir>/authorizedusers; they are written at boot, when
-        the uids actually exist.
+        file per UID in <literal>/var/lib/easyanticheat_eos/authorizedusers</literal>;
+        they are written at boot, when the uids actually exist.
       '';
     };
   };
@@ -82,9 +63,8 @@ in {
 
     # No nixpkgs.config here, on purpose. Allowing an unfree package is the
     # host's call, not a module's, and any key this set could shadow the host's
-    # own (nixpkgs.config merges per key). Capture mode instantiates nothing
-    # unfree anyway; pinned mode needs the host to allowlist
-    # "easyanticheat-eos" through allowUnfree or allowUnfreePackages.
+    # own (nixpkgs.config merges per key). Allowlist "easyanticheat-eos" on the
+    # host through allowUnfree or allowUnfreePackages.
 
     # The anti-cheat client connects to the abstract socket, systemd starts the
     # service, and it goes away when the game exits.
@@ -116,31 +96,14 @@ in {
     };
 
     systemd.tmpfiles.rules = [
-      # EAC's installer checks these paths to decide it still has to install
-      # something; providing them is what keeps it from trying to escalate out
-      # of the game's Proton sandbox (the "service installation failed with 13"
-      # error).
+      # Epic's launcher looks for the service here and only then stops trying to
+      # install one of its own (which cannot work on NixOS: it wants to write
+      # /usr/lib/systemd/system and fails).
       "d /usr/local/bin 0755 root root -"
       "L+ /usr/local/bin/easyanticheat_eos - - - - ${binary}"
-      "d ${toString cfg.dataDir} 0755 root root -"
-      "d ${toString cfg.dataDir}/authorizedusers 0755 root root -"
+      "d ${dataDir} 0755 root root -"
+      "d ${dataDir}/authorizedusers 0755 root root -"
     ];
-
-    # The game drops the helper under /tmp on every launch; grab it there so the
-    # service installs itself instead of Epic's installer failing with 13.
-    systemd.paths.easyanticheat-eos-capture = lib.mkIf (cfg.package == null) {
-      description = "Watch for Epic's Easy Anti-Cheat helper appearing under /tmp";
-      wantedBy = ["multi-user.target"];
-      pathConfig.PathExistsGlob = "/tmp/EasyAntiCheat_EOS_Setup.*";
-    };
-
-    systemd.services.easyanticheat-eos-capture = lib.mkIf (cfg.package == null) {
-      description = "Capture Epic's Easy Anti-Cheat helper from a game launch";
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${capture}/bin/easyanticheat-eos-capture";
-      };
-    };
 
     systemd.services.easyanticheat-eos-authorize = {
       description = "Authorize users for Easy Anti-Cheat (Epic Online Services)";

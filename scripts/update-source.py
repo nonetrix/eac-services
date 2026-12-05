@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Refresh the EasyAntiCheat_EOS_Setup pin in version.json.
+"""Refresh the Easy Anti-Cheat service pin in version.json.
 
     python3 scripts/update-source.py [--file PATH]
 
-* version.json has "url" set -> download it, update sha256 when bytes change.
-* otherwise -> hash PATH (default: vendor/eac/EasyAntiCheat_EOS_Setup).
+* version.json has "url" set -> download it, update sha256 when the bytes change.
+* otherwise -> hash PATH.
 
 A failure keeps the previous pin instead of writing an unverified one, so it is
 safe to run from a schedule. Needs no Nix.
@@ -20,7 +20,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_FILE = ROOT / "version.json"
-DEFAULT_LOCAL = ROOT / "vendor" / "eac" / "EasyAntiCheat_EOS_Setup"
 
 
 def digest(data: bytes) -> str:
@@ -36,7 +35,7 @@ def fetch(url: str) -> bytes:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--file", type=Path, default=DEFAULT_LOCAL, help="local helper to hash")
+    parser.add_argument("--file", type=Path, help="hash this local copy instead of downloading")
     args = parser.parse_args()
 
     try:
@@ -47,18 +46,21 @@ def main() -> int:
 
     previous = pin.get("sha256")
 
-    if pin.get("url"):
+    if args.file is not None:
+        if not args.file.exists():
+            print(f"no such file: {args.file}", file=sys.stderr)
+            return 1
+        data = args.file.read_bytes()
+        origin = str(args.file)
+    elif pin.get("url"):
         try:
             data = fetch(pin["url"])
         except Exception as error:  # network, 404, mirror rotation: keep the old pin
             print(f"skipping update, keeping pinned version: {error}")
             return 0
         origin = pin["url"]
-    elif args.file.exists():
-        data = args.file.read_bytes()
-        origin = str(args.file)
     else:
-        print(f"nothing to update: no url and no {args.file}")
+        print("nothing to update: version.json has no url and no --file was given")
         return 0
 
     current = digest(data)
@@ -69,7 +71,7 @@ def main() -> int:
     pin["sha256"] = current
     VERSION_FILE.write_text(json.dumps(pin, indent=2) + "\n")
     print(f"updated: {origin}\n  {previous} -> {current}")
-    print('set "version" by hand if the helper reports a new one.')
+    print('set "version" by hand if the service reports a new one.')
     return 0
 
 

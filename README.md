@@ -6,13 +6,14 @@
 > that it has only been tested the way described in [Verification](#verification).
 
 The Easy Anti-Cheat (Epic Online Services) systemd service for NixOS. Enable it
-and Epic's own launcher supplies the service binary the first time a protected
-game starts — there is nothing to download, copy or pin by hand.
+and Nix downloads Epic's service binary, pins it by hash, and runs it — no
+installer to run, no file to place, no password prompt.
 
-Epic's installer cannot run from inside Proton on NixOS: it is an FHS binary
-that wants `/usr/lib/libsystemd.so.0`, so the install step fails and the game
-reports `Easy Anti-Cheat service installation failed with 13`. This flake
-installs the same service the way Epic's installer would, once, declaratively.
+Epic's installer cannot do this job on NixOS: it writes
+`/usr/lib/systemd/system/easyanticheat_eos.*` and asks for root through `pkexec`,
+which inside a Proton container fails with `Easy Anti-Cheat service installation
+failed with 13` (or `4` at the directory it cannot create). This flake installs
+the same service the way Epic's installer would, declaratively.
 
 **Scope:** the service, its socket, and the files EAC looks for. Nothing about
 the kernel, the bootloader or Secure Boot is here — if your game needs the
@@ -37,189 +38,115 @@ CachyOS-signed EAC kernel, that is a separate problem
 }
 ```
 
-`nixos-rebuild switch`, launch a protected game once, done.
+The binary is unfree, so the host has to allow it once:
+
+```nix
+nixpkgs.config.allowUnfreePackages = ["easyanticheat-eos"];
+```
+
+Then `nixos-rebuild switch` and launch a protected game.
+
+`services.easyanticheat-eos.package` is set by the module, so pointing it at
+something else (your own build of the same binary) is optional.
 
 ## What it does
 
 | Path | Purpose |
 | --- | --- |
 | `easyanticheat_eos.socket` | `ListenSequentialPacket=@easyanticheat_eos`; the game connects, systemd starts the service |
-| `easyanticheat_eos.service` | `Type=notify`, `EAC_MODE_SERVICE=1`, stops when the game exits |
-| `/usr/local/bin/easyanticheat_eos` | symlink, the path EAC checks |
+| `easyanticheat_eos.service` | `Type=notify`, `EAC_MODE_SERVICE=1`, runs only while the game runs |
+| `/usr/local/bin/easyanticheat_eos` | symlink to the store binary, the path EAC checks before deciding it has to install something |
 | `/var/lib/easyanticheat_eos/authorizedusers/<uid>` | one empty marker per authorized user, written at boot by `easyanticheat-eos-authorize` |
 
 `programs.nix-ld.enable` is turned on (EAC re-runs its helper and would otherwise
 die with exit 127). The module never touches `nixpkgs.config` — granting an
-unfree license stays your decision.
+unfree license stays your decision, because a module that defined
+`allowUnfreePredicate` would shadow the host's own (den's unfree battery, for
+one) and unrelated unfree packages would be refused.
 
-## Where the helper comes from
+## Where the binary comes from
 
-Epic ships the Linux helper inside the game instead of at a public download: it
-is written to `/tmp/EasyAntiCheat_EOS_Setup.XXXXXX/` while a protected game
-launches, then deleted seconds later. So the module captures it there:
+Epic publishes the Linux service at a stable endpoint:
 
-- `easyanticheat-eos-capture.path` watches `/tmp/EasyAntiCheat_EOS_Setup.*`.
-- When the game drops the directory, the oneshot retries for ten seconds (the
-  file is written and removed quickly), accepts it only once it has ELF magic so
-  a half-written copy is never installed, puts it at
-  `/var/lib/easyanticheat_eos/easyanticheat_eos`, and restarts the socket.
-
-The first protected launch can still report error 13 — the capture usually wins
-the race, but the game may check before the copy lands. If so, the helper is
-already in place and the next launch works. Nothing Epic ships ends up in this
-repository or in the Nix store.
-
-### Pinning a build instead
-
-If you would rather have a hash-checked binary in the store, supply one and the
-capture units disappear:
-
-```nix
-{
-  inputs.eac-src = { url = "path:/home/YOU/.local/share/eac"; flake = false; };
-  inputs.easyanticheat-eos = {
-    url = "github:nonetrix/eac-services";
-    inputs.eac-src.follows = "eac-src";
-  };
-
-  modules = [
-    easyanticheat-eos.nixosModules.default
-    ({ pkgs, ... }: {
-      nixpkgs.overlays = [ easyanticheat-eos.overlays.default ];
-      services.easyanticheat-eos.enable = true;
-      services.easyanticheat-eos.package = pkgs.easyanticheat-eos;
-    })
-  ];
-}
+```
+https://modules-cdn.eac-prod.on.epicgames.com/service/linux_x64/easyanticheat_eos_setup
 ```
 
-Keep that directory **outside a git repository**: Nix filters path inputs through
-`.gitignore`, so a binary inside a checkout is invisible to the build. To use a
-direct download instead, set `url` and `sha256` in `version.json` and the flake
-fetches it rather than reading a directory.
+That single file is both Epic's setup program and the service (`systemctl` runs
+it with `EAC_MODE_SERVICE=1`). The flake downloads it with `fetchurl`, pinned by
+the SRI hash in [`version.json`](version.json), packages it with
+`autoPatchelfHook` (it is an FHS binary linked against `libsystemd.so.0`, which
+NixOS does not have at `/usr/lib`), and runs it from the store.
 
-Pinned mode instantiates an unfree package, so **you** have to allow it, e.g.
+Nothing Epic ships is in this repository or in its releases: the store entry is
+created on your machine from Epic's own URL, and the derivation reports it as
+`unfree`. The URL is a rolling "latest", so the hash is the real pin.
 
-```nix
-nixpkgs.config.allowUnfreePackages = ["easyanticheat-eos"];
-```
+## Updating
 
-or your existing `allowUnfree` / `allowUnfreePredicate`. The module deliberately
-sets none of those: granting a license exception belongs to the host, and a
-module that defines `allowUnfreePredicate` takes the same key a host commonly
-already defines (den's unfree battery, for one) — since `nixpkgs.config` merges
-per key, the two shadow each other and unrelated unfree packages get refused.
-Without the allowance, pinned mode fails with the normal nixpkgs unfree error.
+`.github/workflows/update.yml` runs daily: it bumps `flake.lock` and re-downloads
+the endpoint, rewriting `sha256` when Epic ships a new build (a failed download
+keeps the old pin). You get it with `nix flake update`.
 
-Capture mode — the default — never instantiates the package, so it needs no
-allowance at all.
-
-## Grabbing the helper yourself
-
-Only needed for the pinned mode above. During one launch attempt:
+Locally, against the same URL or a copy you have:
 
 ```shell
-mkdir -p ~/.local/share/eac
-( while :; do cp -a /tmp/EasyAntiCheat_EOS_Setup.*/* ~/.local/share/eac/ 2>/dev/null; done ) &
-# launch the game, wait for the error dialog, then:
-pkill -f 'cp -a /tmp/EasyAntiCheat'
-ls -l ~/.local/share/eac/EasyAntiCheat_EOS_Setup   # ~3.8 MB ELF
+python3 scripts/update-source.py
+python3 scripts/update-source.py --file ~/EasyAntiCheat_EOS_Setup
 ```
-
-Sanity check — this missing library is why Epic's installer fails on NixOS:
-
-```shell
-ldd ~/.local/share/eac/EasyAntiCheat_EOS_Setup | grep -E 'libsystemd|not found'
-# libsystemd.so.0 => not found
-```
-
-Then pin it so a swapped file fails the build instead of being packaged silently:
-
-```shell
-python3 scripts/update-source.py --file ~/.local/share/eac/EasyAntiCheat_EOS_Setup
-```
-
-## First launch
-
-In capture mode the helper is already installed, so Epic's installer normally has
-nothing to do and no password prompt appears. If it does ask for polkit, let it
-run once: EAC is recording the product id and authorizing your user.
 
 ## Checking it works
 
 ```shell
-systemctl status easyanticheat-eos-capture.path --no-pager
-ls -l /var/lib/easyanticheat_eos/easyanticheat_eos   # captured helper
 systemctl status easyanticheat_eos.socket --no-pager
 systemctl status easyanticheat_eos.service --no-pager   # active (running) while the game runs
 cat ~/.cache/com.epicgames.easyanticheat/service.log
 ```
 
-If the service ran but exited 1 having printed its usage text, `EAC_MODE_SERVICE`
-was lost — that one variable is the difference between "service" and "mistyped
-setup command". If a failed start left the socket at `trigger-limit-hit`:
+If a failed start left the socket at `trigger-limit-hit`:
 
 ```shell
 sudo systemctl reset-failed easyanticheat_eos.socket easyanticheat_eos.service
 sudo systemctl restart easyanticheat_eos.socket
 ```
 
-## Updating
-
-The capture unit replaces the helper whenever Epic's launcher extracts a newer
-one, so capture mode needs no update step. For pinned mode,
-`.github/workflows/update.yml` runs daily: it bumps `flake.lock` and refreshes the
-hash when a source is pinned, keeping the old pin if the download fails. Locally:
-
-```shell
-nix flake update
-python3 scripts/update-source.py --file ~/.local/share/eac/EasyAntiCheat_EOS_Setup
-```
-
 ## Verification
 
 Checked while building this flake:
 
-- `nix flake lock` resolves, and a build without a source stops with instructions.
-- A build with a correct pin succeeds; a wrong pin fails with `sha256 mismatch`,
-  the expected and actual hash, and how to repin. The pin script is a no-op when
-  no source is configured.
-- The `url` path was exercised against a local HTTP server: `fetchurl` downloaded
-  and built the file, and a wrong hash was refused as a fixed-output mismatch.
-- Module evaluation in capture mode produced the path unit for
-  `/tmp/EasyAntiCheat_EOS_Setup.*`, the oneshot capture unit, an `ExecStart` under
-  `/var/lib/easyanticheat_eos`, and an authorize oneshot ordered before the
-  service. Package mode produced a store `ExecStart` and no capture units.
+- `nix build .#default` downloads the endpoint, verifies the pinned hash, and
+  produces `bin/easyanticheat_eos`; `ldd` resolves `libsystemd.so.0` to the
+  store's systemd, so the FHS library is gone.
+- `autoPatchelfHook` keeps the binary's embedded `EAC_MODE_SERVICE` switch, which
+  is what makes it act as the service instead of printing its setup usage.
+- Evaluation of the module with the flake's `nixosModules.default`: the socket,
+  the `Type=notify` service with `ExecStart` under `/nix/store`, the tmpfiles
+  rules for `/usr/local/bin` and the data directory, and the authorize oneshot
+  ordered before the service.
 - The authorize script was run against real users: it wrote the marker for an
-  existing uid and refused one that does not exist. Uids are resolved at boot
-  because users declared without an explicit uid get one only then.
-- The capture script was run against a fake `/tmp/EasyAntiCheat_EOS_Setup.*`
-  directory: it copied a valid ELF to the data directory and refused a non-ELF.
+  existing uid and refused one that does not exist.
+- The previous, capture-based design was also exercised, which is how the failure
+  described below was found: the game ran Epic's setup, the setup tried to
+  install because `/usr/local/bin/easyanticheat_eos` did not exist, and it died
+  creating `/usr/lib/systemd/system/sockets.target.d`.
 
-**Not** checked: a real launch. Epic's helper was never run here, so patchelf
-against a genuine `libsystemd.so.0`-linked binary, the service actually starting,
-the capture winning the race against a live game, and a game reaching the lobby
-are all untested. The polkit prompt on first launch is documented from the
-reference project, not observed here.
+**Not** checked: a real game launch with this version. The binary was never run
+as a service here (no root), so the socket activation, the `notify` handshake
+with the real game, and the first-launch authorization are untested. No game has
+reached a lobby with this flake.
 
 ## License
 
 The code here — flake, module, derivation, scripts — is MIT, see [LICENSE](LICENSE).
 That license covers the code only.
 
-Epic's `EasyAntiCheat_EOS_Setup` is explicitly not covered: it is proprietary
-software owned by Epic Games, licensed to you under their terms. None of it is
-in this repository or its releases; the derivation reports it as `unfree`, and
-the file is captured on your machine or fetched from a source you pin. See
-[NOTICE](NOTICE).
+Epic's Easy Anti-Cheat service binary is explicitly not covered: it is
+proprietary software owned by Epic Games, licensed to you under their terms. None
+of it is in this repository or its releases; the flake fetches it from Epic's own
+endpoint on your machine. See [NOTICE](NOTICE).
 
 ## Notes
 
-- The binary is Epic's, licensed as such. This repository contains no Epic code;
-  in capture mode it never leaves `/var/lib` on your machine.
-- `x86_64-linux` only — the helper has no other architecture.
-- Epic's public CDN was investigated for an automatic download: the
-  `modules-cdn.eac-prod.on.epicgames.com` payloads are per-game and the service
-  lives inside encrypted components only the launcher unpacks, so capture is the
-  only reliable way to get the file without reverse engineering it.
-- AI-generated and not yet human reviewed (see the note at the top).
+- `x86_64-linux` only — the service has no other architecture.
+- The service idles until a protected game connects; nothing runs in the
+  background between games.
