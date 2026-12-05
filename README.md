@@ -49,8 +49,8 @@ CachyOS-signed EAC kernel, that is a separate problem
 | `/var/lib/easyanticheat_eos/authorizedusers/<uid>` | one empty marker per authorized user, written at boot by `easyanticheat-eos-authorize` |
 
 `programs.nix-ld.enable` is turned on (EAC re-runs its helper and would otherwise
-die with exit 127). The module does not touch `nixpkgs.config`: in capture mode
-the helper never enters the store, so no unfree setting is needed.
+die with exit 127), and the package is allowlisted through
+`nixpkgs.config.allowUnfreePackages` rather than a predicate.
 
 ## Where the helper comes from
 
@@ -98,12 +98,16 @@ Keep that directory **outside a git repository**: Nix filters path inputs throug
 direct download instead, set `url` and `sha256` in `version.json` and the flake
 fetches it rather than reading a directory.
 
-Pinned mode instantiates an unfree package, so your host needs
-`nixpkgs.config.allowUnfree = true` (or a predicate listing
-`easyanticheat-eos`). The module deliberately does not set either: a predicate
-replaces `allowUnfree` rather than extending it, which silently blocks every
-other unfree package on the system. Capture mode never instantiates it, so the
-common path needs no unfree setting at all.
+Pinned mode instantiates an unfree package. The module allowlists it with
+`nixpkgs.config.allowUnfreePackages = [ "easyanticheat-eos" ]`, which composes
+with whatever the host sets: nixpkgs accepts a package that is in that list *or*
+matches the host's `allowUnfreePredicate`.
+
+That choice is deliberate. A module setting `allowUnfreePredicate` takes the same
+key a host commonly already defines (den's unfree battery defines it, for one),
+and because `nixpkgs.config` is merged per key, one definition shadows the other
+— which silently blocks every other unfree package on the system. Capture mode
+never instantiates the package, so nothing is needed there at all.
 
 ## Grabbing the helper yourself
 
