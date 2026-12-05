@@ -24,7 +24,7 @@ CachyOS-signed EAC kernel, that is a separate problem
 
 ```nix
 {
-  inputs.easyanticheat-eos.url = "github:nonetrix/eac-services";
+  inputs.easyanticheat-eos.url = "github:nonetrix/eac-services-nix";
 
   # in your nixosSystem modules
   modules = [
@@ -106,7 +106,7 @@ pin doing its job, not a broken flake: until the daily workflow commits a new
 ```shell
 python3 scripts/update-source.py
 sudo nixos-rebuild switch --flake .#desktop \
-  --override-input easyanticheat-eos path:/path/to/eac-services
+  --override-input easyanticheat-eos path:/path/to/eac-services-nix
 ```
 
 If the script refuses ("not an ELF file"), Epic's CDN is serving an error page
