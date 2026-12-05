@@ -61,15 +61,23 @@ in {
     # the host's decision, and any key set here would shadow the host's own.
 
     # The client connects to the abstract socket, systemd starts the service, and
-    # it exits when the game does.
+    # it exits when the game does. The trigger limit is raised well above the
+    # default so that a few failed starts cannot wedge the socket (systemd keeps
+    # it in trigger-limit-hit and refuses connections until it is reset).
     systemd.sockets.easyanticheat_eos = {
       description = "Easy Anti-Cheat (Epic Online Services) socket";
       documentation = ["https://easy.ac"];
       wantedBy = ["sockets.target"];
-      socketConfig.ListenSequentialPacket = "@easyanticheat_eos";
+      socketConfig = {
+        ListenSequentialPacket = "@easyanticheat_eos";
+        TriggerLimitIntervalSec = 10;
+        TriggerLimitBurst = 100;
+      };
     };
 
-    # Mirrors the unit Epic's installer writes on a writable distro.
+    # Mirrors the unit Epic's installer writes on a writable distro. It runs as
+    # root with no sandboxing on purpose: EAC inspects the whole system, so
+    # ProtectSystem/RestrictAddressFamilies would break it.
     systemd.services.easyanticheat_eos = {
       description = "Easy Anti-Cheat (Epic Online Services)";
       documentation = ["https://easy.ac"];
@@ -91,13 +99,17 @@ in {
 
     systemd.tmpfiles.rules = [
       # Epic's launcher checks this path to decide whether the service exists;
-      # writing it ourselves is what stops it running its own installer.
+      # writing it ourselves is what stops it running its own installer. A link
+      # is enough, but if a launcher update ever hashes the file itself, copy it
+      # ("C+") instead.
       "d /usr/local/bin 0755 root root -"
       "L+ /usr/local/bin/easyanticheat_eos - - - - ${binary}"
       "d ${dataDir} 0755 root root -"
       "d ${dataDir}/authorizedusers 0755 root root -"
     ];
 
+    # Hyphenated, unlike the units above: those two names are Epic's and must
+    # match the socket the client connects to.
     systemd.services.easyanticheat-eos-authorize = {
       description = "Authorize users for Easy Anti-Cheat (Epic Online Services)";
       wantedBy = ["multi-user.target"];

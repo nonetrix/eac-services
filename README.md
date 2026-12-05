@@ -95,6 +95,23 @@ python3 scripts/update-source.py
 python3 scripts/update-source.py --file ~/EasyAntiCheat_EOS_Setup
 ```
 
+### When Epic ships a new build
+
+The endpoint is a rolling `latest`, so the pinned hash and Epic's bytes drift
+apart the moment they update, and `nixos-rebuild` fails with a `hash mismatch`
+for that one derivation even though the rest of your system is fine. That is the
+pin doing its job, not a broken flake: until the daily workflow commits a new
+`sha256`, repin locally and override the input.
+
+```shell
+python3 scripts/update-source.py
+sudo nixos-rebuild switch --flake .#desktop \
+  --override-input easyanticheat-eos path:/path/to/eac-services
+```
+
+If the script refuses ("not an ELF file"), Epic's CDN is serving an error page
+or a partial file; the old pin is kept.
+
 ## Checking it works
 
 ```shell

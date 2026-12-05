@@ -52,6 +52,12 @@
     # The bare module, for hosts that supply their own package.
     nixosModules.without-package = ./modules/easyanticheat-eos.nix;
 
+    # So that `nix flake check` actually builds the pinned download instead of
+    # only evaluating it.
+    checks = nixpkgs.lib.genAttrs systems (system: {
+      default = self.packages.${system}.default;
+    });
+
     formatter = nixpkgs.lib.genAttrs systems (system: nixpkgs.legacyPackages.${system}.alejandra);
   };
 }

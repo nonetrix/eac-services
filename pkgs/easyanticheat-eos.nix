@@ -3,7 +3,8 @@
   stdenv,
   autoPatchelfHook,
   systemd,
-  version ? "0.1.7",
+  # No default: version.json is the only place the version is written down.
+  version,
   src,
 }:
 stdenv.mkDerivation {
@@ -12,6 +13,8 @@ stdenv.mkDerivation {
 
   # The source is the binary itself, not an archive around it.
   dontUnpack = true;
+  dontConfigure = true;
+  dontBuild = true;
 
   nativeBuildInputs = [autoPatchelfHook];
 

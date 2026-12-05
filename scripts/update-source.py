@@ -3,11 +3,9 @@
 
     python3 scripts/update-source.py [--file PATH]
 
-* version.json has "url" set -> download it, update sha256 when the bytes change.
-* otherwise -> hash PATH.
-
-A failure keeps the previous pin instead of writing an unverified one, so it is
-safe to run from a schedule. Needs no Nix.
+Downloads version.json's url (or hashes PATH with --file) and rewrites sha256
+when the bytes change. A failure keeps the previous pin instead of writing an
+unverified one, so it is safe to run from a schedule.
 """
 
 import argparse
@@ -21,6 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_FILE = ROOT / "version.json"
 
+# Epic ships a ~3.8 MB ELF. Anything else is an error page or a truncated
+# download, and pinning it would break every build.
+MIN_SIZE = 1_000_000
+MAX_SIZE = 20_000_000
+
 
 def digest(data: bytes) -> str:
     """SRI, the form fetchurl and version.json use."""
@@ -31,6 +34,15 @@ def fetch(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "easyanticheat-eos-nix/1"})
     with urllib.request.urlopen(request, timeout=120) as response:
         return response.read()
+
+
+def reject(data: bytes) -> str:
+    """Why these bytes are not the service, or an empty string if they are."""
+    if data[:4] != b"\x7fELF":
+        return "not an ELF file (the endpoint probably served an error page)"
+    if not MIN_SIZE < len(data) < MAX_SIZE:
+        return f"unexpected size {len(data)} bytes"
+    return ""
 
 
 def main() -> int:
@@ -62,6 +74,11 @@ def main() -> int:
     else:
         print("nothing to update: version.json has no url and no --file was given")
         return 0
+
+    problem = reject(data)
+    if problem:
+        print(f"refusing to pin {origin}: {problem}", file=sys.stderr)
+        return 1
 
     current = digest(data)
     if current == previous:

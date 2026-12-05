@@ -25,6 +25,11 @@ jobs:
       - name: Refresh the EAC helper pin
         run: python3 scripts/update-source.py
 
+      # Builds the pinned download, so a bad pin fails here instead of in
+      # everyone's nixos-rebuild.
+      - name: Check the flake
+        run: nix flake check
+
       - name: Commit
         run: |
           if git diff --quiet; then
