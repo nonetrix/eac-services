@@ -37,6 +37,7 @@
         echo "no such user: ${user}" >&2
       fi
     '') cfg.authorizedUsers;
+  };
 in {
   options.services.easyanticheat-eos = {
     enable = lib.mkEnableOption "the Easy Anti-Cheat (Epic Online Services) systemd service";
