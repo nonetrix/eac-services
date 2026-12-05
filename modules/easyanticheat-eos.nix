@@ -9,15 +9,40 @@
   authorizedUids =
     lib.filter (uid: uid != "")
     (map (name: toString config.users.users.${name}.uid) cfg.authorizedUsers);
+
+  # A pinned build if you have one; otherwise the helper Epic's own launcher
+  # extracts, captured at runtime.
+  binary =
+    if cfg.package != null
+    then "${cfg.package}/bin/easyanticheat_eos"
+    else "${toString cfg.dataDir}/easyanticheat_eos";
+
+  capture = pkgs.writeShellApplication {
+    name = "easyanticheat-eos-capture";
+    runtimeInputs = [pkgs.coreutils pkgs.systemd];
+    text = lib.replaceStrings ["@dataDir@"] [(toString cfg.dataDir)] (builtins.readFile ../pkgs/capture.sh);
+  };
 in {
   options.services.easyanticheat-eos = {
     enable = lib.mkEnableOption "the Easy Anti-Cheat (Epic Online Services) systemd service";
 
     package = lib.mkOption {
-      type = lib.types.package;
+      type = lib.types.nullOr lib.types.package;
+      default = null;
       description = ''
-        Package providing `bin/easyanticheat_eos`. The flake's module sets this
-        to its own build; override it only to point at a different one.
+        A pinned build to run instead of the captured helper. Leave it null —
+        the default — and Epic's own launcher supplies the binary the first time
+        a protected game launches; nothing has to be downloaded or copied by
+        hand.
+      '';
+    };
+
+    dataDir = lib.mkOption {
+      type = lib.types.path;
+      default = "/var/lib/easyanticheat_eos";
+      description = ''
+        Where the captured helper and the authorized-user markers live. This is
+        the directory Epic's installer uses, so leave it alone unless it clashes.
       '';
     };
 
@@ -27,8 +52,8 @@ in {
       defaultText = lib.literalExpression "all normal users";
       description = ''
         Users allowed to launch protected games. EAC looks for one empty marker
-        file per UID in /var/lib/easyanticheat_eos/authorizedusers, so these are
-        written by tmpfiles.
+        file per UID in <dataDir>/authorizedusers, so these are written by
+        tmpfiles.
       '';
     };
   };
@@ -39,8 +64,8 @@ in {
     # it can do anything.
     programs.nix-ld.enable = lib.mkDefault true;
 
-    # The package is unfree because it wraps Epic's binary; it is built locally
-    # from your own copy, so allow that one package instead of all unfree ones.
+    # Epic's helper is unfree and, in capture mode, never enters the store at
+    # all; allow the package by predicate rather than opening up all unfree.
     nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "easyanticheat-eos";
 
     # The anti-cheat client connects to the abstract socket, systemd starts the
@@ -61,7 +86,7 @@ in {
       startLimitBurst = 20;
 
       serviceConfig = {
-        ExecStart = "${cfg.package}/bin/easyanticheat_eos";
+        ExecStart = binary;
         Type = "notify";
         NotifyAccess = "main";
         NonBlocking = "yes";
@@ -78,10 +103,26 @@ in {
       # of the game's Proton sandbox (the "service installation failed with 13"
       # error).
       "d /usr/local/bin 0755 root root -"
-      "L+ /usr/local/bin/easyanticheat_eos - - - - ${cfg.package}/bin/easyanticheat_eos"
-      "d /var/lib/easyanticheat_eos 0755 root root -"
-      "d /var/lib/easyanticheat_eos/authorizedusers 0755 root root -"
+      "L+ /usr/local/bin/easyanticheat_eos - - - - ${binary}"
+      "d ${toString cfg.dataDir} 0755 root root -"
+      "d ${toString cfg.dataDir}/authorizedusers 0755 root root -"
     ]
-    ++ map (uid: "f /var/lib/easyanticheat_eos/authorizedusers/${uid} 0644 root root -") authorizedUids;
+    ++ map (uid: "f ${toString cfg.dataDir}/authorizedusers/${uid} 0644 root root -") authorizedUids;
+
+    # The game drops the helper under /tmp on every launch; grab it there so the
+    # service installs itself instead of Epic's installer failing with 13.
+    systemd.paths.easyanticheat-eos-capture = lib.mkIf (cfg.package == null) {
+      description = "Watch for Epic's Easy Anti-Cheat helper appearing under /tmp";
+      wantedBy = ["multi-user.target"];
+      pathConfig.PathExistsGlob = "/tmp/EasyAntiCheat_EOS_Setup.*";
+    };
+
+    systemd.services.easyanticheat-eos-capture = lib.mkIf (cfg.package == null) {
+      description = "Capture Epic's Easy Anti-Cheat helper from a game launch";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${capture}/bin/easyanticheat-eos-capture";
+      };
+    };
   };
 }

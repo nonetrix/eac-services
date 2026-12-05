@@ -86,10 +86,11 @@
       easyanticheat-eos = mkPackage final;
     };
 
-    nixosModules.default = {pkgs, ...}: {
-      imports = [./modules/easyanticheat-eos.nix];
-      services.easyanticheat-eos.package = nixpkgs.lib.mkDefault (mkPackage pkgs);
-    };
+    # No package is set, so enabling the module is all it takes: the helper is
+    # captured from Epic's own launcher at runtime. Point
+    # services.easyanticheat-eos.package at packages.<system>.default (or the
+    # overlay's pkgs.easyanticheat-eos) to pin a build instead.
+    nixosModules.default = ./modules/easyanticheat-eos.nix;
 
     nixosModules.easyanticheat-eos = self.nixosModules.default;
 
