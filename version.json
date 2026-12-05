@@ -1,0 +1,6 @@
+{
+  "_comment": "Pin for Epic's EasyAntiCheat_EOS_Setup (Linux), sha256 in SRI form. Updated by scripts/update-source.py and .github/workflows/update.yml. Set url+sha256 to download the helper directly, or leave url null and point the eac-src input at the directory holding your copy.",
+  "version": "0.1.7",
+  "url": null,
+  "sha256": null
+}
