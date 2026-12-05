@@ -6,8 +6,7 @@
 > that it has only been tested the way described in [Verification](#verification).
 
 The Easy Anti-Cheat (Epic Online Services) systemd service for NixOS. Enable it
-and Nix downloads Epic's service binary, pins it by hash, and runs it — no
-installer to run, no file to place, no password prompt.
+and Nix downloads Epic's service binary, pins it by hash, and runs it. 
 
 Epic's installer cannot do this job on NixOS: it writes
 `/usr/lib/systemd/system/easyanticheat_eos.*` and asks for root through `pkexec`,
@@ -18,7 +17,7 @@ the same service the way Epic's installer would, declaratively.
 **Scope:** the service, its socket, and the files EAC looks for. Nothing about
 the kernel, the bootloader or Secure Boot is here — if your game needs the
 CachyOS-signed EAC kernel, that is a separate problem
-([nix-cachyos-kernel-eac](https://github.com/nonetrix/nix-cachyos-kernel-eac)).
+([nix-cachyos-kernel-eac](https://github.com/xddxdd/nix-cachyos-kernel)).
 
 ## Use it
 
