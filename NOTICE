@@ -1,0 +1,11 @@
+easyanticheat-eos — licensing scope
+
+The MIT license in LICENSE covers the source code in this repository only: the
+flake, the NixOS module, the packaging derivation, and the scripts.
+
+It does not cover EasyAntiCheat_EOS_Setup or any other file Epic Games ships.
+Those are proprietary software owned by Epic Games, Inc., licensed to you under
+Epic's terms, and none of them are included in this repository or its releases:
+the helper is captured from your own machine at runtime, or fetched by you from
+a source you choose and pin. The packaging derivation reports it as
+lib.licenses.unfree for that reason.

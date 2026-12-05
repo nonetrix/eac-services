@@ -209,8 +209,9 @@ That license covers the code only.
 
 Epic's `EasyAntiCheat_EOS_Setup` is explicitly not covered: it is proprietary
 software owned by Epic Games, licensed to you under their terms. None of it is
-in this repository; the derivation reports it as `unfree`, and the file is
-captured on your machine or fetched from a source you pin.
+in this repository or its releases; the derivation reports it as `unfree`, and
+the file is captured on your machine or fetched from a source you pin. See
+[NOTICE](NOTICE).
 
 ## Notes
 
