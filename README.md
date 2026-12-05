@@ -1,4 +1,4 @@
-# easyanticheat-eos
+# eac-services-nix
 
 > **AI-generated, not yet human reviewed.** This repository was written by an AI
 > coding agent and no human has reviewed it yet — a review is planned but has not
