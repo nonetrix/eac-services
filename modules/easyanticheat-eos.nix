@@ -6,10 +6,6 @@
 }: let
   cfg = config.services.easyanticheat-eos;
 
-  authorizedUids =
-    lib.filter (uid: uid != "")
-    (map (name: toString config.users.users.${name}.uid) cfg.authorizedUsers);
-
   # A pinned build if you have one; otherwise the helper Epic's own launcher
   # extracts, captured at runtime.
   binary =
@@ -22,6 +18,25 @@
     runtimeInputs = [pkgs.coreutils pkgs.systemd];
     text = lib.replaceStrings ["@dataDir@"] [(toString cfg.dataDir)] (builtins.readFile ../pkgs/capture.sh);
   };
+
+  # Uids are resolved here rather than at eval time: users declared without an
+  # explicit uid (as den and most NixOS configs do) have none until the system
+  # assigns one, so a build-time lookup silently produces nothing.
+  authorize = pkgs.writeShellApplication {
+    name = "easyanticheat-eos-authorize";
+    runtimeInputs = [pkgs.coreutils];
+    text = ''
+      install -d -m 0755 ${lib.escapeShellArg "${toString cfg.dataDir}/authorizedusers"}
+    ''
+    + lib.concatMapStringsSep "\n" (user: ''
+      if uid=$(id -u ${lib.escapeShellArg user} 2>/dev/null); then
+        : > ${lib.escapeShellArg "${toString cfg.dataDir}/authorizedusers"}/"$uid"
+        chmod 0644 ${lib.escapeShellArg "${toString cfg.dataDir}/authorizedusers"}/"$uid"
+        echo "authorized ${user} ($uid)"
+      else
+        echo "no such user: ${user}" >&2
+      fi
+    '') cfg.authorizedUsers;
 in {
   options.services.easyanticheat-eos = {
     enable = lib.mkEnableOption "the Easy Anti-Cheat (Epic Online Services) systemd service";
@@ -52,8 +67,8 @@ in {
       defaultText = lib.literalExpression "all normal users";
       description = ''
         Users allowed to launch protected games. EAC looks for one empty marker
-        file per UID in <dataDir>/authorizedusers, so these are written by
-        tmpfiles.
+        file per UID in <dataDir>/authorizedusers; they are written at boot, when
+        the uids actually exist.
       '';
     };
   };
@@ -106,8 +121,7 @@ in {
       "L+ /usr/local/bin/easyanticheat_eos - - - - ${binary}"
       "d ${toString cfg.dataDir} 0755 root root -"
       "d ${toString cfg.dataDir}/authorizedusers 0755 root root -"
-    ]
-    ++ map (uid: "f ${toString cfg.dataDir}/authorizedusers/${uid} 0644 root root -") authorizedUids;
+    ];
 
     # The game drops the helper under /tmp on every launch; grab it there so the
     # service installs itself instead of Epic's installer failing with 13.
@@ -122,6 +136,16 @@ in {
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${capture}/bin/easyanticheat-eos-capture";
+      };
+    };
+
+    systemd.services.easyanticheat-eos-authorize = {
+      description = "Authorize users for Easy Anti-Cheat (Epic Online Services)";
+      wantedBy = ["multi-user.target"];
+      before = ["easyanticheat_eos.service"];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${authorize}/bin/easyanticheat-eos-authorize";
       };
     };
   };
