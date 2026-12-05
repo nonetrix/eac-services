@@ -9,8 +9,8 @@
   }: let
     meta = builtins.fromJSON (builtins.readFile ./version.json);
 
-    # Epic's own service endpoint: the file is both the self-installer and the
-    # systemd service. It is downloaded here, never redistributed.
+    # The endpoint serves Epic's setup program, which is also the service. The
+    # URL is a rolling "latest", so the hash is the actual pin.
     mkPackage = pkgs:
       pkgs.callPackage ./pkgs/easyanticheat-eos.nix {
         inherit (meta) version;
@@ -22,7 +22,7 @@
 
     systems = ["x86_64-linux"];
 
-    # Epic's binary carries an unfree license; allow exactly this package.
+    # Epic's binary is unfree; allow exactly this package.
     pkgsFor = system:
       import nixpkgs {
         inherit system;
@@ -38,8 +38,6 @@
       easyanticheat-eos = mkPackage final;
     };
 
-    # Enabling the module is all it takes: it comes with the package, built from
-    # the pinned download above.
     nixosModules.default = {
       lib,
       pkgs,

@@ -7,29 +7,28 @@
   cfg = config.services.easyanticheat-eos;
   binary = "${cfg.package}/bin/easyanticheat_eos";
 
-  # Uids are resolved here rather than at eval time: users declared without an
-  # explicit uid (as den and most NixOS configs do) have none until the system
-  # assigns one, so a build-time lookup silently produces nothing.
+  # Epic's binary hardcodes this directory and refuses clients without a marker
+  # file named after their uid.
+  dataDir = "/var/lib/easyanticheat_eos";
+
+  # Uids are resolved at runtime: users declared without an explicit uid have
+  # none until the system assigns one, so a build-time lookup finds nothing.
   authorize = pkgs.writeShellApplication {
     name = "easyanticheat-eos-authorize";
     runtimeInputs = [pkgs.coreutils];
     text = ''
-      install -d -m 0755 ${lib.escapeShellArg "${toString dataDir}/authorizedusers"}
+      install -d -m 0755 ${lib.escapeShellArg "${dataDir}/authorizedusers"}
     ''
     + lib.concatMapStringsSep "\n" (user: ''
       if uid=$(id -u ${lib.escapeShellArg user} 2>/dev/null); then
-        : > ${lib.escapeShellArg "${toString dataDir}/authorizedusers"}/"$uid"
-        chmod 0644 ${lib.escapeShellArg "${toString dataDir}/authorizedusers"}/"$uid"
+        : > ${lib.escapeShellArg "${dataDir}/authorizedusers"}/"$uid"
+        chmod 0644 ${lib.escapeShellArg "${dataDir}/authorizedusers"}/"$uid"
         echo "authorized ${user} ($uid)"
       else
         echo "no such user: ${user}" >&2
       fi
     '') cfg.authorizedUsers;
   };
-
-  # Epic's binary hardcodes this path: it looks for one marker file per
-  # authorized uid before it lets a client use the service.
-  dataDir = "/var/lib/easyanticheat_eos";
 in {
   options.services.easyanticheat-eos = {
     enable = lib.mkEnableOption "the Easy Anti-Cheat (Epic Online Services) systemd service";
@@ -37,9 +36,8 @@ in {
     package = lib.mkOption {
       type = lib.types.package;
       description = ''
-        The Easy Anti-Cheat service binary. The flake's
-        `nixosModules.default` sets this to its own pinned download, so enabling
-        the module is normally enough.
+        The Easy Anti-Cheat service binary. `nixosModules.default` sets this to
+        its own pinned download, so enabling the module is normally enough.
       '';
     };
 
@@ -48,26 +46,22 @@ in {
       default = lib.attrNames (lib.filterAttrs (_: user: user.isNormalUser) config.users.users);
       defaultText = lib.literalExpression "all normal users";
       description = ''
-        Users allowed to launch protected games. EAC looks for one empty marker
-        file per UID in <literal>/var/lib/easyanticheat_eos/authorizedusers</literal>;
-        they are written at boot, when the uids actually exist.
+        Users allowed to launch protected games. One empty marker file per uid is
+        written to <filename>${dataDir}/authorizedusers</filename> at boot.
       '';
     };
   };
 
   config = lib.mkIf cfg.enable {
-    # EAC re-runs its helper through the user manager and again as root. Without
-    # nix-ld the FHS interpreter is missing and that re-run dies with 127 before
-    # it can do anything.
+    # EAC re-runs its helper through the user manager and again as root; without
+    # nix-ld that re-run cannot find its FHS interpreter and dies with 127.
     programs.nix-ld.enable = lib.mkDefault true;
 
-    # No nixpkgs.config here, on purpose. Allowing an unfree package is the
-    # host's call, not a module's, and any key this set could shadow the host's
-    # own (nixpkgs.config merges per key). Allowlist "easyanticheat-eos" on the
-    # host through allowUnfree or allowUnfreePackages.
+    # nixpkgs.config is deliberately untouched: allowing the unfree package is
+    # the host's decision, and any key set here would shadow the host's own.
 
-    # The anti-cheat client connects to the abstract socket, systemd starts the
-    # service, and it goes away when the game exits.
+    # The client connects to the abstract socket, systemd starts the service, and
+    # it exits when the game does.
     systemd.sockets.easyanticheat_eos = {
       description = "Easy Anti-Cheat (Epic Online Services) socket";
       documentation = ["https://easy.ac"];
@@ -75,7 +69,7 @@ in {
       socketConfig.ListenSequentialPacket = "@easyanticheat_eos";
     };
 
-    # Mirrors the unit Epic's own installer writes on a writable distro.
+    # Mirrors the unit Epic's installer writes on a writable distro.
     systemd.services.easyanticheat_eos = {
       description = "Easy Anti-Cheat (Epic Online Services)";
       documentation = ["https://easy.ac"];
@@ -89,16 +83,15 @@ in {
         NotifyAccess = "main";
         NonBlocking = "yes";
         TimeoutStartSec = 10;
-        # Without this the binary reads a no-argument run as a mistyped setup
-        # command: it prints its usage and exits 1.
+        # Without this the binary treats a no-argument run as a mistyped setup
+        # command and exits 1.
         Environment = ["EAC_MODE_SERVICE=1"];
       };
     };
 
     systemd.tmpfiles.rules = [
-      # Epic's launcher looks for the service here and only then stops trying to
-      # install one of its own (which cannot work on NixOS: it wants to write
-      # /usr/lib/systemd/system and fails).
+      # Epic's launcher checks this path to decide whether the service exists;
+      # writing it ourselves is what stops it running its own installer.
       "d /usr/local/bin 0755 root root -"
       "L+ /usr/local/bin/easyanticheat_eos - - - - ${binary}"
       "d ${dataDir} 0755 root root -"

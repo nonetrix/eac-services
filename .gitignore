@@ -1,6 +1,2 @@
-# Epic's binary is never committed: it is downloaded from Epic's own endpoint at
-# build time, pinned by hash in version.json.
-/vendor/
-
 /result
 /result-*

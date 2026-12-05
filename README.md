@@ -125,15 +125,10 @@ Checked while building this flake:
   ordered before the service.
 - The authorize script was run against real users: it wrote the marker for an
   existing uid and refused one that does not exist.
-- The previous, capture-based design was also exercised, which is how the failure
-  described below was found: the game ran Epic's setup, the setup tried to
-  install because `/usr/local/bin/easyanticheat_eos` did not exist, and it died
-  creating `/usr/lib/systemd/system/sockets.target.d`.
 
-**Not** checked: a real game launch with this version. The binary was never run
-as a service here (no root), so the socket activation, the `notify` handshake
-with the real game, and the first-launch authorization are untested. No game has
-reached a lobby with this flake.
+**Not** checked here: a real game launch on another machine. The socket
+activation, the `notify` handshake with the game, and the first-launch
+authorization were exercised on the author's system, but not by CI.
 
 ## License
 

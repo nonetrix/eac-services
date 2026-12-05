@@ -15,8 +15,8 @@ stdenv.mkDerivation {
 
   nativeBuildInputs = [autoPatchelfHook];
 
-  # Epic's binary is an FHS build linked against libsystemd.so.0, which does not
-  # exist on NixOS; autoPatchelfHook is the only change made to it.
+  # An FHS build linked against libsystemd.so.0, which NixOS does not have at
+  # /usr/lib; patching the interpreter and that library is the only change.
   buildInputs = [systemd stdenv.cc.cc.lib];
 
   installPhase = ''
