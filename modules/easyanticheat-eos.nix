@@ -80,12 +80,11 @@ in {
     # it can do anything.
     programs.nix-ld.enable = lib.mkDefault true;
 
-    # Epic's helper is unfree. This is the list option on purpose: a module
-    # setting allowUnfreePredicate takes the same key a host (den's unfree
-    # battery, for one) already uses, and the two shadow each other, silently
-    # blocking every unrelated unfree package. nixpkgs allows a package if it
-    # is in this list *or* matches the host's predicate, so the two compose.
-    nixpkgs.config.allowUnfreePackages = ["easyanticheat-eos"];
+    # No nixpkgs.config here, on purpose. Allowing an unfree package is the
+    # host's call, not a module's, and any key this set could shadow the host's
+    # own (nixpkgs.config merges per key). Capture mode instantiates nothing
+    # unfree anyway; pinned mode needs the host to allowlist
+    # "easyanticheat-eos" through allowUnfree or allowUnfreePackages.
 
     # The anti-cheat client connects to the abstract socket, systemd starts the
     # service, and it goes away when the game exits.
