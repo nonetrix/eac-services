@@ -80,9 +80,11 @@ in {
     # it can do anything.
     programs.nix-ld.enable = lib.mkDefault true;
 
-    # Epic's helper is unfree and, in capture mode, never enters the store at
-    # all; allow the package by predicate rather than opening up all unfree.
-    nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "easyanticheat-eos";
+    # Deliberately no nixpkgs.config here. A predicate would replace the
+    # allowUnfree setting a host already has (nixpkgs uses a predicate instead
+    # of it, not in addition), which blocks every other unfree package. In
+    # capture mode nothing unfree is instantiated anyway; in package mode the
+    # host's own allowUnfree covers it.
 
     # The anti-cheat client connects to the abstract socket, systemd starts the
     # service, and it goes away when the game exits.
