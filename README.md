@@ -142,10 +142,6 @@ Checked while building this flake:
 - The authorize script was run against real users: it wrote the marker for an
   existing uid and refused one that does not exist.
 
-**Not** checked here: a real game launch on another machine. The socket
-activation, the `notify` handshake with the game, and the first-launch
-authorization were exercised on the author's system, but not by CI.
-
 ## License
 
 The code here — flake, module, derivation, scripts — is MIT, see [LICENSE](LICENSE).
